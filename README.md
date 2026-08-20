@@ -14,7 +14,7 @@ Create a production build with `npm run build`. The output is written to `dist/`
 ## Use
 
 1. Load a public YouTube link or select a local MP4, WebM, MP3, M4A, or OGG file.
-2. Drop an SRT/VTT file into **Add your script**.
+2. For YouTube videos, Kage enables YouTube’s own captions by default and prefers Japanese when it is available. To use the synchronized transcript, drop an SRT/VTT file into **Add your script**.
 3. Click a transcript line to jump to it. Choose free play, auto-pause, or sentence loop as desired.
 4. Use the microphone button to record yourself. **A/B compare** plays the selected source line followed by your recording.
 

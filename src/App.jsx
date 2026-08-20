@@ -163,12 +163,13 @@ export default function App() {
         ytPlayerRef.current?.destroy?.()
         ytPlayerRef.current = new YT.Player(ytMountRef.current, {
           videoId: youtubeVideoId,
-          playerVars: { playsinline: 1, rel: 0, modestbranding: 1 },
+          playerVars: { playsinline: 1, rel: 0, modestbranding: 1, cc_load_policy: 1, cc_lang_pref: 'ja' },
           events: {
             onReady: (event) => {
               window.clearTimeout(youtubeReadyTimerRef.current)
               event.target.setPlaybackRate(speedRef.current)
-              setYoutubeStatus('Ready to practice.')
+              event.target.setOption?.('captions', 'reload', true)
+              setYoutubeStatus('Ready to practice. YouTube captions are enabled when this video provides them.')
             },
             onStateChange: (event) => setIsPlaying(event.data === YT.PlayerState.PLAYING),
             onError: (event) => {
