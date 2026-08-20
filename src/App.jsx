@@ -44,6 +44,7 @@ function loadYoutubeApi() {
 export default function App() {
   const [mediaType, setMediaType] = useState(null)
   const [youtubeUrl, setYoutubeUrl] = useState('')
+  const [youtubeVideoId, setYoutubeVideoId] = useState('')
   const [youtubeStatus, setYoutubeStatus] = useState('')
   const [localUrl, setLocalUrl] = useState('')
   const [localName, setLocalName] = useState('')
@@ -73,6 +74,8 @@ export default function App() {
   const endHandledRef = useRef('')
   const compareTimerRef = useRef(null)
   const localUrlRef = useRef('')
+  const youtubeReadyTimerRef = useRef(null)
+  const speedRef = useRef(1)
 
   const selectedCue = cues[selectedIndex] || cues[activeIndex] || null
   const mediaLoaded = Boolean(mediaType && (mediaType === 'youtube' ? ytPlayerRef.current : localUrl))
@@ -131,35 +134,70 @@ export default function App() {
   }, [activeIndex, jumpToCue, selectedIndex])
 
   const updatePlaybackSpeed = useCallback((nextSpeed) => {
+    speedRef.current = nextSpeed
     setSpeed(nextSpeed)
     if (mediaType === 'local' && videoRef.current) videoRef.current.playbackRate = nextSpeed
     if (mediaType === 'youtube') ytPlayerRef.current?.setPlaybackRate?.(nextSpeed)
   }, [mediaType])
 
-  const handleYoutube = async () => {
+  const handleYoutube = () => {
     const videoId = getYoutubeId(youtubeUrl)
     if (!videoId) { setYoutubeStatus('Paste a valid YouTube watch, share, or short URL.'); return }
     setYoutubeStatus('Loading YouTube player…')
     setNotice('')
-    try {
-      const YT = await loadYoutubeApi()
-      ytPlayerRef.current?.destroy?.()
-      if (localUrlRef.current) { URL.revokeObjectURL(localUrlRef.current); localUrlRef.current = ''; setLocalUrl('') }
-      setMediaType('youtube')
-      setIsPlaying(false)
-      window.setTimeout(() => {
+    if (localUrlRef.current) { URL.revokeObjectURL(localUrlRef.current); localUrlRef.current = ''; setLocalUrl('') }
+    setIsPlaying(false)
+    setYoutubeVideoId(videoId)
+    setMediaType('youtube')
+  }
+
+  useEffect(() => {
+    if (mediaType !== 'youtube' || !youtubeVideoId || !ytMountRef.current) return undefined
+    let cancelled = false
+    window.clearTimeout(youtubeReadyTimerRef.current)
+
+    const createPlayer = async () => {
+      try {
+        const YT = await loadYoutubeApi()
+        if (cancelled || !ytMountRef.current) return
+        ytPlayerRef.current?.destroy?.()
         ytPlayerRef.current = new YT.Player(ytMountRef.current, {
-          videoId,
+          videoId: youtubeVideoId,
           playerVars: { playsinline: 1, rel: 0, modestbranding: 1 },
           events: {
-            onReady: (event) => { event.target.setPlaybackRate(speed); setYoutubeStatus('Ready to practice.') },
+            onReady: (event) => {
+              window.clearTimeout(youtubeReadyTimerRef.current)
+              event.target.setPlaybackRate(speedRef.current)
+              setYoutubeStatus('Ready to practice.')
+            },
             onStateChange: (event) => setIsPlaying(event.data === YT.PlayerState.PLAYING),
-            onError: () => setYoutubeStatus('This video cannot be played in an embedded player. Try another video.'),
+            onError: (event) => {
+              window.clearTimeout(youtubeReadyTimerRef.current)
+              const messages = {
+                2: 'YouTube rejected this video ID. Check the link and try again.',
+                5: 'This video cannot be played in the embedded player.',
+                100: 'This YouTube video is unavailable or private.',
+                101: 'The video owner has disabled playback on other websites.',
+                150: 'The video owner has disabled playback on other websites.',
+              }
+              setYoutubeStatus(messages[event.data] || 'This video cannot be played in the embedded player. Try another video.')
+            },
           },
         })
-      }, 0)
-    } catch (error) { setYoutubeStatus(error.message) }
-  }
+        youtubeReadyTimerRef.current = window.setTimeout(() => {
+          setYoutubeStatus('YouTube did not respond. Disable any YouTube/privacy blocker for this page, then press Load again.')
+        }, 15000)
+      } catch (error) {
+        if (!cancelled) setYoutubeStatus(error.message)
+      }
+    }
+
+    createPlayer()
+    return () => {
+      cancelled = true
+      window.clearTimeout(youtubeReadyTimerRef.current)
+    }
+  }, [mediaType, youtubeVideoId])
 
   const handleLocalFile = (file) => {
     if (!file) return
